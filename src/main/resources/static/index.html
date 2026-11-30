@@ -2,103 +2,97 @@
 <html lang="kk">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>University IAM System</title>
+    <title>University IAM Portal</title>
     <style>
-        body { font-family: Arial, sans-serif; background: #f4f6f9; display: flex; justify-content: center; padding: 30px; }
-        .container { background: white; padding: 25px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); width: 420px; }
-        h2 { text-align: center; color: #2c3e50; }
-        .section { margin-bottom: 20px; border-bottom: 1px solid #eee; padding-bottom: 15px; }
-        input, select, button { width: 100%; padding: 10px; margin: 6px 0; border-radius: 5px; border: 1px solid #ccc; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #eef2f7; padding: 20px; color: #2c3e50; }
+        .box { max-width: 900px; margin: 20px auto; background: white; padding: 25px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        .auth { max-width: 400px; }
+        input, select, button { width: 100%; padding: 10px; margin: 5px 0; border-radius: 5px; border: 1px solid #ccc; box-sizing: border-box; }
         button { background: #2980b9; color: white; border: none; font-weight: bold; cursor: pointer; }
-        button:hover { background: #1f6391; }
-        .btn-admin { background: #27ae60; }
-        .btn-admin:hover { background: #1e8449; }
-        pre { background: #222; color: #0f0; padding: 10px; border-radius: 5px; white-space: pre-wrap; word-break: break-all; font-size: 12px; }
+        .tabs { display: flex; gap: 8px; margin-bottom: 15px; flex-wrap: wrap; }
+        .tabs button { width: auto; background: #ecf0f1; color: #2c3e50; }
+        .tabs button.active { background: #2980b9; color: white; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background: #2980b9; color: white; }
+        .card { background: #f8f9fa; padding: 10px; border-left: 4px solid #2980b9; margin-bottom: 8px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-bottom: 15px; }
     </style>
 </head>
 <body>
-<div class="container">
-    <h2>🎓 University IAM Жүйесі</h2>
-
-    <div class="section">
-        <h4>1. Тіркелу (Register)</h4>
-        <input type="text" id="regUser" placeholder="Пайдаланушы аты (username)">
-        <input type="password" id="regPass" placeholder="Құпиясөз (password)">
-        <select id="regRole">
-            <option value="ROLE_STUDENT">Студент (ROLE_STUDENT)</option>
-            <option value="ROLE_TEACHER">Оқытушы (ROLE_TEACHER)</option>
-            <option value="ROLE_ADMIN">Админ (ROLE_ADMIN)</option>
-        </select>
-        <button onclick="register()">Тіркелу</button>
-    </div>
-
-    <div class="section">
-        <h4>2. Жүйеге кіру (Login)</h4>
-        <input type="text" id="logUser" placeholder="Пайдаланушы аты">
-        <input type="password" id="logPass" placeholder="Құпиясөз">
-        <button onclick="login()">Кіру және JWT токен алу</button>
-    </div>
-
-    <div class="section">
-        <h4>3. Рөлдерді тексеру (RBAC)</h4>
-        <button class="btn-admin" onclick="checkProfile()">Профильді көру (/api/user/profile)</button>
-        <button class="btn-admin" onclick="checkAdmin()">Админ панелі (/api/admin/dashboard)</button>
-    </div>
-
-    <h4>Сервер жауабы / JWT Токен:</h4>
-    <pre id="output">Күтуде...</pre>
+<div class="box auth" id="authBox">
+    <h2>🎓 University IAM</h2>
+    <input id="u" placeholder="Логин (username)">
+    <input id="p" type="password" placeholder="Құпиясөз">
+    <select id="r">
+        <option value="ROLE_STUDENT">Студент</option>
+        <option value="ROLE_TEACHER">Оқытушы</option>
+        <option value="ROLE_ADMIN">Әкімші</option>
+    </select>
+    <button onclick="auth('register')">Тіркелу</button>
+    <button style="background:#27ae60" onclick="auth('login')">Кіру</button>
+    <p id="msg" style="font-weight:bold;text-align:center"></p>
 </div>
-
+<div class="box" id="portalBox" style="display:none">
+    <div class="tabs">
+        <button class="active" id="b1" onclick="tab('profile',this)">👤 Профиль</button>
+        <button id="b2" onclick="tab('schedule',this)">📅 Кесте</button>
+        <button id="b3" onclick="tab('journal',this)">📊 Журнал</button>
+        <button id="b4" onclick="tab('rooms',this)">🏫 Аудитория</button>
+        <button style="background:#c0392b;color:#fff;margin-left:auto" onclick="location.reload()">Шығу</button>
+    </div>
+    <div id="out"></div>
+</div>
 <script>
-    let jwtToken = "";
-
-    async function register() {
-        const res = await fetch('/api/auth/register', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                username: document.getElementById('regUser').value,
-                password: document.getElementById('regPass').value,
-                role: document.getElementById('regRole').value
-            })
+    let tk = "", role = "";
+    async function auth(type) {
+        const res = await fetch('/api/auth/' + type, {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({username: u.value, password: p.value, role: r.value})
         });
-        const data = await res.json();
-        document.getElementById('output').textContent = JSON.stringify(data, null, 2);
+        const d = await res.json();
+        if (type === 'register') { msg.textContent = d.message || "Қате"; return; }
+        if (res.ok && d.token) {
+            tk = d.token;
+            role = JSON.parse(atob(tk.split('.')[1])).role;
+            if (role === 'ROLE_TEACHER') { b1.textContent = "👨‍🏫 Оқытушы пәндері"; b2.textContent = "📅 Дәріс кестесі"; b3.textContent = "✍️ Баға қою"; b4.textContent = "🏫 Дәріс аудиториялары"; }
+            authBox.style.display = 'none'; portalBox.style.display = 'block';
+            tab('profile', b1);
+        } else msg.textContent = "Қате логин/құпиясөз!";
     }
 
-    async function login() {
-        const res = await fetch('/api/auth/login', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                username: document.getElementById('logUser').value,
-                password: document.getElementById('logPass').value
-            })
-        });
-        const data = await res.json();
-        if (data.token) jwtToken = data.token;
-        document.getElementById('output').textContent = JSON.stringify(data, null, 2);
+    async function tab(t, btn) {
+        document.querySelectorAll('.tabs button').forEach(x => x.classList.remove('active'));
+        btn.classList.add('active');
+        const h = {'Authorization': 'Bearer ' + tk};
+        if (t === 'profile') {
+            const d = await (await fetch('/api/university/profile-info', {headers: h})).json();
+            out.innerHTML = role === 'ROLE_TEACHER'
+                ? `<div class="card"><b>Оқытушы:</b> ${d.fullName} (${d.position})</div><div class="card"><b>Кафедра:</b> ${d.department}</div><div class="card"><b>Аудиториялары:</b> ${d.assignedRooms}</div><div class="card"><b>Пәндері:</b> ${d.subjects.join(', ')}</div>`
+                : `<div class="card"><b>Аты:</b> ${d.fullName}</div><div class="card"><b>Рөлі:</b> ${d.roleName}</div><div class="card"><b>Ақпарат:</b> ${d.faculty || d.department} (${d.group || d.position})</div>`;
+        } else if (t === 'schedule') {
+            const list = await (await fetch('/api/university/schedule', {headers: h})).json();
+            out.innerHTML = `<table><tr><th>Күн</th><th>Уақыт</th><th>Пән</th><th>Аудитория</th><th>${role==='ROLE_TEACHER'?'Топтар':'Оқытушы'}</th></tr>` +
+                list.map(x => `<tr><td>${x.day}</td><td>${x.time}</td><td>${x.subject}</td><td>${x.room}</td><td>${x.group || x.teacher}</td></tr>`).join('') + `</table>`;
+        } else if (t === 'journal') {
+            const list = await (await fetch('/api/university/journal', {headers: h})).json();
+            const form = (role === 'ROLE_TEACHER' || role === 'ROLE_ADMIN') ? `<div class="grid"><input id="gs" placeholder="Студент"><input id="gg" placeholder="Тобы"><input id="gsub" value="Java Spring Boot"><input id="gr1" type="number" value="90"><input id="gr2" type="number" value="92"><input id="ge" type="number" value="95"><button style="background:#27ae60" onclick="addG()">Баға қою</button></div>` : '';
+            out.innerHTML = form + `<table><tr><th>Студент</th><th>Тобы</th><th>Пән</th><th>АБ1</th><th>АБ2</th><th>Емт</th><th>Қорыт.</th></tr>` +
+                list.map(x => `<tr><td>${x.student}</td><td>${x.group}</td><td>${x.subject}</td><td>${x.rk1}</td><td>${x.rk2}</td><td>${x.exam}</td><td><b>${x.total}</b></td></tr>`).join('') + `</table>`;
+        } else if (t === 'rooms') {
+            const list = await (await fetch('/api/university/rooms', {headers: h})).json();
+            out.innerHTML = `<table><tr><th>Аудитория</th><th>Корпус</th><th>Түрі</th><th>Пән</th><th>Күйі</th></tr>` +
+                list.map(x => `<tr><td><b>${x.room}</b></td><td>${x.building}</td><td>${x.type}</td><td>${x.subject}</td><td>${x.status}</td></tr>`).join('') + `</table>`;
+        }
     }
 
-    async function checkProfile() {
-        const res = await fetch('/api/user/profile', {
-            headers: { 'Authorization': 'Bearer ' + jwtToken }
+    async function addG() {
+        await fetch('/api/university/journal/add', {
+            method: 'POST', headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tk},
+            body: JSON.stringify({student: gs.value, group: gg.value, subject: gsub.value, rk1: gr1.value, rk2: gr2.value, exam: ge.value})
         });
-        document.getElementById('output').textContent = res.status === 200
-            ? JSON.stringify(await res.json(), null, 2)
-            : "Қате: " + res.status + " (Алдымен жүйеге кіріңіз!)";
-    }
-
-    async function checkAdmin() {
-        const res = await fetch('/api/admin/dashboard', {
-            headers: { 'Authorization': 'Bearer ' + jwtToken }
-        });
-        document.getElementById('output').textContent = res.status === 200
-            ? JSON.stringify(await res.json(), null, 2)
-            : "Қате: " + res.status + " (Тек ROLE_ADMIN кіре алады!)";
+        tab('journal', b3);
     }
 </script>
 </body>
 </html>
->
