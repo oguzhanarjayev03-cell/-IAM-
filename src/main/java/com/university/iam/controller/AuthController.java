@@ -19,15 +19,23 @@ public class AuthController {
 
     @PostMapping("/auth/register")
     public ResponseEntity<?> register(@RequestBody Map<String, String> req) {
-        Role role = req.containsKey("role") ? Role.valueOf(req.get("role")) : Role.ROLE_STUDENT;
-        String msg = authService.register(req.get("username"), req.get("password"), role);
-        return ResponseEntity.ok(Map.of("message", msg));
+        try {
+            Role role = req.containsKey("role") ? Role.valueOf(req.get("role")) : Role.ROLE_STUDENT;
+            String msg = authService.register(req.get("username"), req.get("password"), role);
+            return ResponseEntity.ok(Map.of("message", msg));
+        } catch (Exception e) {
+            return ResponseEntity.badRequest().body(Map.of("message", e.getMessage()));
+        }
     }
 
     @PostMapping("/auth/login")
     public ResponseEntity<?> login(@RequestBody Map<String, String> req) {
-        String token = authService.login(req.get("username"), req.get("password"));
-        return ResponseEntity.ok(Map.of("token", token));
+        try {
+            String token = authService.login(req.get("username"), req.get("password"));
+            return ResponseEntity.ok(Map.of("token", token));
+        } catch (Exception e) {
+            return ResponseEntity.status(401).body(Map.of("message", e.getMessage()));
+        }
     }
 
     @GetMapping("/user/profile")
