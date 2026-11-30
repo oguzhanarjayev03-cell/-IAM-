@@ -1,23 +1,36 @@
 package com.university.iam.controller;
 
+import com.university.iam.model.Role;
+import com.university.iam.model.User;
+import com.university.iam.repository.UserRepository;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/api/university")
 public class UniversityController {
 
-    // Журнал деректері (Оқытушы баға қойғанда жаңарып отырады)
-    private static final List<Map<String, Object>> JOURNAL_DATA = new ArrayList<>(List.of(
-            new HashMap<>(Map.of("id", 1, "student", "Мадаминов Мердан", "group", "ИС-24-1К", "subject", "Java Spring Boot бағдарламалау", "rk1", 92, "rk2", 95, "exam", 94, "total", "A (94%)")),
-            new HashMap<>(Map.of("id", 2, "student", "Аржаев Огузхан", "group", "ИС-24-1К", "subject", "Java Spring Boot бағдарламалау", "rk1", 88, "rk2", 90, "exam", 91, "total", "A- (90%)")),
-            new HashMap<>(Map.of("id", 3, "student", "Әлиев Сердарбек", "group", "ИС-24-2К", "subject", "Компьютерлік жүйелер қауіпсіздігі", "rk1", 85, "rk2", 87, "exam", 86, "total", "B+ (86%)"))
-    ));
+    private final UserRepository userRepository;
+    private static final List<Map<String, Object>> JOURNAL_DATA = new ArrayList<>();
 
-    // 1. Рөлге байланысты профиль және жүргізетін пәндері
+    public UniversityController(UserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
+
+    // Дерекқорда тіркелген барлық студенттер тізімін алу (Оқытушы баға қоюы үшін)
+    @GetMapping("/students")
+    public ResponseEntity<?> getAllRegisteredStudents() {
+        List<String> students = userRepository.findAll().stream()
+                .filter(u -> u.getRole() == Role.ROLE_STUDENT)
+                .map(User::getUsername)
+                .collect(Collectors.toList());
+        return ResponseEntity.ok(students);
+    }
+
     @GetMapping("/profile-info")
     public ResponseEntity<?> getProfileInfo(Authentication auth) {
         String role = auth.getAuthorities().toString();
@@ -46,39 +59,44 @@ public class UniversityController {
                     "faculty", "Ақпараттық технологиялар және инженерия",
                     "group", "ИС-24-1К",
                     "course", "2-курс",
-                    "gpa", "3.75"
+                    "gpa", "Есептелуде (Бағалар қойылған соң жаңарады)"
             ));
         }
     }
 
-    // 2. Рөлге байланысты Сабақ кестесі (Оқытушының дәріс кестесі / Студенттің сабақ кестесі)
     @GetMapping("/schedule")
     public ResponseEntity<?> getSchedule(Authentication auth) {
         String role = auth.getAuthorities().toString();
-        String userName = auth.getName();
-
         if (role.contains("ROLE_TEACHER")) {
             return ResponseEntity.ok(List.of(
                     Map.of("day", "Дүйсенбі", "time", "09:00 - 10:20", "subject", "Компьютерлік жүйелер қауіпсіздігі (Дәріс)", "room", "304-ауд. (Бас корпус)", "group", "ИС-24-1К, ИС-24-2К"),
                     Map.of("day", "Сейсенбі", "time", "10:30 - 11:50", "subject", "Java Spring Boot бағдарламалау (Практика)", "room", "215-ауд. (IT-орталық)", "group", "ИС-24-1К"),
                     Map.of("day", "Бейсенбі", "time", "14:00 - 15:20", "subject", "Веб-технологиялар және REST API (Зертхана)", "room", "108-ауд. (Зертхана)", "group", "ИС-24-2К")
             ));
-        } else {
-            return ResponseEntity.ok(List.of(
-                    Map.of("day", "Дүйсенбі", "time", "09:00 - 10:20", "subject", "Компьютерлік жүйелер қауіпсіздігі", "room", "304-ауд. (Бас корпус)", "teacher", "Ахметов Б.Қ."),
-                    Map.of("day", "Сейсенбі", "time", "10:30 - 11:50", "subject", "Java Spring Boot бағдарламалау", "room", "215-ауд. (IT-орталық)", "teacher", "Серіков Д.М."),
-                    Map.of("day", "Сәрсенбі", "time", "12:00 - 13:20", "subject", "Дерекқорларды басқару жүйелері", "room", "401-ауд. (2-корпус)", "teacher", "Омарова А.Т.")
-            ));
         }
+        return ResponseEntity.ok(List.of(
+                Map.of("day", "Дүйсенбі", "time", "09:00 - 10:20", "subject", "Компьютерлік жүйелер қауіпсіздігі", "room", "304-ауд. (Бас корпус)", "teacher", "Ахметов Б.Қ."),
+                Map.of("day", "Сейсенбі", "time", "10:30 - 11:50", "subject", "Java Spring Boot бағдарламалау", "room", "215-ауд. (IT-орталық)", "teacher", "Серіков Д.М."),
+                Map.of("day", "Сәрсенбі", "time", "12:00 - 13:20", "subject", "Дерекқорларды басқару жүйелері", "room", "401-ауд. (2-корпус)", "teacher", "Омарова А.Т.")
+        ));
     }
 
-    // 3. Электронды журнал (Оқу)
     @GetMapping("/journal")
-    public ResponseEntity<?> getJournal() {
-        return ResponseEntity.ok(JOURNAL_DATA);
+    public ResponseEntity<?> getJournal(Authentication auth) {
+        String role = auth.getAuthorities().toString();
+        String currentUser = auth.getName();
+
+        if (role.contains("ROLE_TEACHER") || role.contains("ROLE_ADMIN")) {
+            return ResponseEntity.ok(JOURNAL_DATA);
+        }
+
+        // Студент тек өзіне қойылған нақты бағаларды көреді
+        List<Map<String, Object>> myGrades = JOURNAL_DATA.stream()
+                .filter(g -> g.get("student").toString().equalsIgnoreCase(currentUser))
+                .collect(Collectors.toList());
+        return ResponseEntity.ok(myGrades);
     }
 
-    // 4. Оқытушының студентке жаңа баға қоюы (POST /api/university/journal/add)
     @PostMapping("/journal/add")
     public ResponseEntity<?> addGrade(@RequestBody Map<String, Object> req, Authentication auth) {
         if (!auth.getAuthorities().toString().contains("ROLE_TEACHER") && !auth.getAuthorities().toString().contains("ROLE_ADMIN")) {
@@ -104,21 +122,18 @@ public class UniversityController {
         return ResponseEntity.ok(Map.of("message", "Баға журналға сәтті енгізілді!"));
     }
 
-    // 5. Аудиториялар тізімі (Оқытушыға бекітілген дәріс аудиториялары)
     @GetMapping("/rooms")
     public ResponseEntity<?> getRooms(Authentication auth) {
         boolean isTeacher = auth.getAuthorities().toString().contains("ROLE_TEACHER");
         if (isTeacher) {
             return ResponseEntity.ok(List.of(
-                    Map.of("room", "304-аудитория", "building", "Бас корпус", "type", "Дәріс залы (80 орын)", "subject", "Компьютерлік жүйелер қауіпсіздігі", "status", "Сізге бекітілген (Дүйсенбі 09:00)"),
-                    Map.of("room", "215-аудитория", "building", "IT-орталық", "type", "Компьютерлік класс (25 орын)", "subject", "Java Spring Boot бағдарламалау", "status", "Сізге бекітілген (Сейсенбі 10:30)"),
-                    Map.of("room", "108-аудитория", "building", "Бас корпус", "type", "Зертханалық кабинет", "subject", "Веб-технологиялар және REST API", "status", "Сізге бекітілген (Бейсенбі 14:00)")
+                    Map.of("room", "304-аудитория", "building", "Бас корпус", "type", "Дәріс залы", "subject", "Компьютерлік жүйелер қауіпсіздігі", "status", "Сізге бекітілген (Дүйсенбі 09:00)"),
+                    Map.of("room", "215-аудитория", "building", "IT-орталық", "type", "Компьютерлік класс", "subject", "Java Spring Boot бағдарламалау", "status", "Сізге бекітілген (Сейсенбі 10:30)")
             ));
         }
         return ResponseEntity.ok(List.of(
                 Map.of("room", "108-аудитория", "building", "Бас корпус", "type", "Компьютерлік зертхана", "subject", "Барлық IT пәндер", "status", "Бос емес"),
-                Map.of("room", "215-аудитория", "building", "IT-орталық", "type", "Дәріс залы", "subject", "Бағдарламалау", "status", "Бос"),
-                Map.of("room", "304-аудитория", "building", "Бас корпус", "type", "Практикалық кабинет", "subject", "Қауіпсіздік", "status", "Бос")
+                Map.of("room", "215-аудитория", "building", "IT-орталық", "type", "Дәріс залы", "subject", "Бағдарламалау", "status", "Бос")
         ));
     }
 }

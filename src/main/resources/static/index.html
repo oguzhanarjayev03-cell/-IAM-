@@ -54,13 +54,12 @@
         if (type === 'register') { msg.textContent = d.message || "Қате"; return; }
         if (res.ok && d.token) {
             tk = d.token;
-            role = JSON.parse(atob(tk.split('.')[1])).role;
+            role = JSON.parse(atob(tk.split('.'))).role;
             if (role === 'ROLE_TEACHER') { b1.textContent = "👨‍🏫 Оқытушы пәндері"; b2.textContent = "📅 Дәріс кестесі"; b3.textContent = "✍️ Баға қою"; b4.textContent = "🏫 Дәріс аудиториялары"; }
             authBox.style.display = 'none'; portalBox.style.display = 'block';
             tab('profile', b1);
         } else msg.textContent = "Қате логин/құпиясөз!";
     }
-
     async function tab(t, btn) {
         document.querySelectorAll('.tabs button').forEach(x => x.classList.remove('active'));
         btn.classList.add('active');
@@ -76,16 +75,20 @@
                 list.map(x => `<tr><td>${x.day}</td><td>${x.time}</td><td>${x.subject}</td><td>${x.room}</td><td>${x.group || x.teacher}</td></tr>`).join('') + `</table>`;
         } else if (t === 'journal') {
             const list = await (await fetch('/api/university/journal', {headers: h})).json();
-            const form = (role === 'ROLE_TEACHER' || role === 'ROLE_ADMIN') ? `<div class="grid"><input id="gs" placeholder="Студент"><input id="gg" placeholder="Тобы"><input id="gsub" value="Java Spring Boot"><input id="gr1" type="number" value="90"><input id="gr2" type="number" value="92"><input id="ge" type="number" value="95"><button style="background:#27ae60" onclick="addG()">Баға қою</button></div>` : '';
-            out.innerHTML = form + `<table><tr><th>Студент</th><th>Тобы</th><th>Пән</th><th>АБ1</th><th>АБ2</th><th>Емт</th><th>Қорыт.</th></tr>` +
-                list.map(x => `<tr><td>${x.student}</td><td>${x.group}</td><td>${x.subject}</td><td>${x.rk1}</td><td>${x.rk2}</td><td>${x.exam}</td><td><b>${x.total}</b></td></tr>`).join('') + `</table>`;
+            let form = "";
+            if (role === 'ROLE_TEACHER' || role === 'ROLE_ADMIN') {
+                const stList = await (await fetch('/api/university/students', {headers: h})).json();
+                const opts = stList.length ? stList.map(s => `<option value="${s}">${s}</option>`).join('') : `<option value="">Тіркелген студент жоқ</option>`;
+                form = `<div class="grid"><select id="gs">${opts}</select><input id="gg" placeholder="Тобы (ИС-24-1К)"><input id="gsub" value="Java Spring Boot"><input id="gr1" type="number" value="90"><input id="gr2" type="number" value="92"><input id="ge" type="number" value="95"><button style="background:#27ae60" onclick="addG()">Баға қою</button></div>`;
+            }
+            const rows = list.length ? list.map(x => `<tr><td>${x.student}</td><td>${x.group}</td><td>${x.subject}</td><td>${x.rk1}</td><td>${x.rk2}</td><td>${x.exam}</td><td><b>${x.total}</b></td></tr>`).join('') : `<tr><td colspan="7" style="text-align:center">Әзірге бағалар енгізілмеген</td></tr>`;
+            out.innerHTML = form + `<table><tr><th>Студент</th><th>Тобы</th><th>Пән</th><th>АБ1</th><th>АБ2</th><th>Емт</th><th>Қорыт.</th></tr>` + rows + `</table>`;
         } else if (t === 'rooms') {
             const list = await (await fetch('/api/university/rooms', {headers: h})).json();
             out.innerHTML = `<table><tr><th>Аудитория</th><th>Корпус</th><th>Түрі</th><th>Пән</th><th>Күйі</th></tr>` +
                 list.map(x => `<tr><td><b>${x.room}</b></td><td>${x.building}</td><td>${x.type}</td><td>${x.subject}</td><td>${x.status}</td></tr>`).join('') + `</table>`;
         }
     }
-
     async function addG() {
         await fetch('/api/university/journal/add', {
             method: 'POST', headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + tk},
